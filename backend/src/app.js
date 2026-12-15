@@ -24,6 +24,9 @@ function createApp({ db, config }) {
     res.status(500).json({ error: 'internal_error' });
   });
 
+  // The server needs the token check too (for WebSocket connections).
+  app.locals.authenticateToken = auth.authenticateToken;
+
   return app;
 }
 

@@ -5,6 +5,8 @@ const config = {
   jwtSecret: process.env.JWT_SECRET,
   tokenTtlSeconds: 60 * 60 * 24 * 7, // login lasts 7 days
   cookieName: 'token',
+  // Address of the web page allowed to open a WebSocket (the frontend dev server).
+  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   isProduction: process.env.NODE_ENV === 'production',
 };
 
