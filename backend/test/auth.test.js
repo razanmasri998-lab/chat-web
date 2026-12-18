@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const request = require('supertest');
+const jwt = require('jsonwebtoken');
 const { newDb, DataType } = require('pg-mem');
 const { createApp } = require('../src/app');
 
@@ -84,4 +85,17 @@ test('invalid JSON gives 400, unknown route 404', async () => {
   const bad = await request(app).post('/api/auth/login').set('Content-Type', 'application/json').send('{oops');
   assert.equal(bad.status, 400);
   assert.equal((await request(app).get('/nope')).status, 404);
+});
+
+test('an expired token is rejected by /me', async () => {
+  const signup = await request(app).post('/api/auth/signup').send({ username: 'exp_user', email: 'exp@example.com', password: 'secret-pass-1' });
+  const expired = jwt.sign({ sub: signup.body.user.id }, config.jwtSecret, { expiresIn: -10 });
+  const res = await request(app).get('/api/auth/me').set('Cookie', `token=${expired}`);
+  assert.equal(res.status, 401);
+});
+
+test('signup without displayName falls back to the username', async () => {
+  const res = await request(app).post('/api/auth/signup').send({ username: 'no_name', email: 'noname@example.com', password: 'secret-pass-1' });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.user.displayName, 'no_name');
 });

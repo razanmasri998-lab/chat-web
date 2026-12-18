@@ -51,23 +51,32 @@ function createAuth({ db, config }) {
     });
   }
 
+  // Checks a token and returns the user row, or null if the token is missing,
+  // forged, expired, or belongs to a deleted user. Shared by HTTP and WebSocket.
+  async function authenticateToken(token) {
+    if (!token) return null;
+    let payload;
+    try {
+      payload = jwt.verify(token, config.jwtSecret);
+    } catch (err) {
+      if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') return null;
+      throw err;
+    }
+    const { rows } = await db.query(
+      'SELECT id, username, email, display_name FROM users WHERE id = $1',
+      [payload.sub]
+    );
+    return rows[0] || null;
+  }
+
   // Middleware: lets the request through only if it carries a valid token.
   async function requireAuth(req, res, next) {
     try {
-      const token = req.cookies && req.cookies[config.cookieName];
-      if (!token) return res.status(401).json({ error: 'not_authenticated' });
-      const payload = jwt.verify(token, config.jwtSecret);
-      const { rows } = await db.query(
-        'SELECT id, username, email, display_name FROM users WHERE id = $1',
-        [payload.sub]
-      );
-      if (!rows[0]) return res.status(401).json({ error: 'not_authenticated' });
-      req.user = rows[0];
+      const user = await authenticateToken(req.cookies && req.cookies[config.cookieName]);
+      if (!user) return res.status(401).json({ error: 'not_authenticated' });
+      req.user = user;
       next();
     } catch (err) {
-      if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
-        return res.status(401).json({ error: 'not_authenticated' });
-      }
       next(err);
     }
   }
@@ -86,7 +95,7 @@ function createAuth({ db, config }) {
         `INSERT INTO users (username, email, password_hash, display_name)
          VALUES ($1, $2, $3, $4)
          RETURNING id, username, email, display_name`,
-        [body.username, body.email.toLowerCase(), passwordHash, body.displayName || null]
+        [body.username, body.email.toLowerCase(), passwordHash, body.displayName || body.username]
       );
       issueToken(res, rows[0].id);
       res.status(201).json({ user: publicUser(rows[0]) });
@@ -131,7 +140,7 @@ function createAuth({ db, config }) {
     res.json({ user: publicUser(req.user) });
   });
 
-  return { router, requireAuth };
+  return { router, requireAuth, authenticateToken };
 }
 
 module.exports = { createAuth };
