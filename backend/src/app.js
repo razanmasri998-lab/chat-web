@@ -1,6 +1,8 @@
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const { createAuth } = require('./auth');
+const { createMessaging } = require('./messaging');
+const { createConversationsRouter } = require('./conversations');
 
 function createApp({ db, config }) {
   const app = express();
@@ -12,6 +14,9 @@ function createApp({ db, config }) {
 
   const auth = createAuth({ db, config });
   app.use('/api/auth', auth.router);
+
+  const messaging = createMessaging(db);
+  app.use('/api/conversations', createConversationsRouter({ messaging, requireAuth: auth.requireAuth }));
 
   app.use((req, res) => res.status(404).json({ error: 'not_found' }));
 
@@ -26,6 +31,7 @@ function createApp({ db, config }) {
 
   // The server needs the token check too (for WebSocket connections).
   app.locals.authenticateToken = auth.authenticateToken;
+  app.locals.messaging = messaging;
 
   return app;
 }
